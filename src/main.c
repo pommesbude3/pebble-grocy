@@ -1,10 +1,18 @@
 #include <pebble.h>
 #include <string.h>
 
-// Begrenzt, damit die ITEMS-Nachricht in den AppMessage-Puffer passt
-// (32 Zeilen x 32 Zeichen + DONE-Flags = ca. 1,1 KB < 4096 Bytes).
+// Begrenzt, damit die ITEMS-Nachricht in den AppMessage-Puffer passt.
+// Aplite (erste Pebble-Generation) hat einen deutlich kleineren Puffer.
+#ifdef PBL_PLATFORM_APLITE
+#define MAX_ITEMS 4
+#define ITEM_LEN 20
+#define INBOX_SIZE 256
+#else
+// 32 Zeilen x 32 Zeichen + DONE-Flags = ca. 1,1 KB < 4096 Bytes
 #define MAX_ITEMS 32
 #define ITEM_LEN 32
+#define INBOX_SIZE 4096
+#endif
 
 #define KEY_ACTION 0
 #define KEY_INDEX 1
@@ -21,6 +29,11 @@ static char s_status[64] = "Lade ...";
 
 static void mark_dirty(void) {
   if (s_menu_layer) layer_mark_dirty(menu_layer_get_layer(s_menu_layer));
+}
+
+static void set_status(const char *msg) {
+  snprintf(s_status, sizeof(s_status), "%s", msg);
+  mark_dirty();
 }
 
 static void send_action(const char *action, int index) {
@@ -81,6 +94,7 @@ static void parse_items(const char *items, const char *done) {
     if (d) d++;
   }
   while (i < MAX_ITEMS) { s_done[i] = false; i++; }
+  if (s_item_count == 0) set_status("Liste leer");
   mark_dirty();
 }
 
@@ -91,19 +105,19 @@ static void in_received(DictionaryIterator *iter, void *context) {
   if (items) {
     parse_items(items->value->cstring, done ? done->value->cstring : "");
   } else if (status) {
-    snprintf(s_status, sizeof(s_status), "%s", status->value->cstring);
-    mark_dirty();
+    set_status(status->value->cstring);
   }
 }
 
 static void in_dropped(AppMessageResult reason, void *context) {
   // z. B. wenn die Nachricht trotz Begrenzung nicht in den Puffer passt
-  snprintf(s_status, sizeof(s_status), "Nachricht zu gross");
-  mark_dirty();
+  set_status("Nachricht zu gross");
 }
 
 static void out_sent(DictionaryIterator *iter, void *context) {}
-static void out_failed(DictionaryIterator *iter, AppMessageResult reason, void *context) {}
+static void out_failed(DictionaryIterator *iter, AppMessageResult reason, void *context) {
+  set_status("Senden fehlgeschlagen");
+}
 
 static void window_load(Window *window) {
   Layer *root = window_get_root_layer(window);
@@ -135,9 +149,8 @@ int main(void) {
   app_message_register_inbox_dropped(in_dropped);
   app_message_register_outbox_sent(out_sent);
   app_message_register_outbox_failed(out_failed);
-  // Inbox-Puffer gross genug fuer die komplette Liste (4096 Bytes);
-  // bei Aplite ist der Puffer kleiner – dort ggf. MAX_ITEMS reduzieren.
-  app_message_open(4096, 512);
+  // Inbox-Puffer gross genug fuer die komplette Liste (ausser Aplite, s. o.)
+  app_message_open(INBOX_SIZE, 512);
 
   request_refresh();
   app_event_loop();

@@ -10,6 +10,8 @@ var currentItems = [];   // gemappte Liste (Index -> grocy shopping_list-Eintrag
 var productNames = {};   // product_id -> Produktname (Cache in localStorage)
 var toggleInFlight = false;
 
+var PRODUCT_CACHE_TTL = 60 * 60 * 1000; // 1 Stunde
+
 function loadSettings() {
   grocyUrl = (localStorage.getItem('grocyUrl') || '').replace(/\/+$/, '');
   apiKey = localStorage.getItem('apiKey') || '';
@@ -44,12 +46,17 @@ function apiRequest(method, path, body, onOk, onErr, quiet) {
   xhr.send(body !== null ? JSON.stringify(body) : null);
 }
 
-// Laedt die Produktliste einmalig und cached sie lokal,
-// damit Artikelnamen statt "Produkt #id" angezeigt werden.
+// Laedt die Produktnamen mit 1h-Cache, damit Artikelnamen
+// statt "Produkt #id" angezeigt werden.
 function loadProductNames(cb) {
   var cached = localStorage.getItem('productNames');
+  var ts = Number(localStorage.getItem('productNamesTs') || 0);
   if (cached) {
     try { productNames = JSON.parse(cached); } catch (e) {}
+  }
+  if (cached && (Date.now() - ts) < PRODUCT_CACHE_TTL) {
+    cb(); // Cache frisch genug – kein Request noetig
+    return;
   }
   apiRequest('GET', '/api/objects/products', null, function (text) {
     try {
@@ -58,6 +65,7 @@ function loadProductNames(cb) {
       prods.forEach(function (p) { map[p.id] = p.name; });
       productNames = map;
       localStorage.setItem('productNames', JSON.stringify(map));
+      localStorage.setItem('productNamesTs', String(Date.now()));
     } catch (e) {}
     cb();
   }, function () { cb(); }, true); // Fehler hier nicht als Status anzeigen
@@ -73,7 +81,8 @@ function fetchList() {
   loadProductNames(function () {
     apiRequest(
       'GET',
-      '/api/objects/shopping_list?query[]=shopping_list_id==' + encodeURIComponent(listId),
+      // grocy-Query-Syntax: einzelnes '=' (kein '==')
+      '/api/objects/shopping_list?query[]=shopping_list_id=' + encodeURIComponent(listId),
       null,
       function (text) {
         try {
@@ -131,7 +140,7 @@ Pebble.addEventListener('appmessage', function (e) {
 
 Pebble.addEventListener('showConfiguration', function () {
   // Konfigurationsseite wird über GitHub Pages dieses Repos gehostet.
-  // Der API-Key wird aus Sicherheitsgründen NICHT in die URL geschrieben.
+  // Der API-Key wird aus Sicherheitsgründen NICHT in diese URL geschrieben.
   var url = 'https://pommesbude3.github.io/pebble-grocy/config/?' +
     'grocyUrl=' + encodeURIComponent(localStorage.getItem('grocyUrl') || '') +
     '&listId=' + encodeURIComponent(localStorage.getItem('listId') || '1');
@@ -143,7 +152,7 @@ Pebble.addEventListener('webviewclosed', function (e) {
   try {
     var data = JSON.parse(decodeURIComponent(e.response));
     if (data.grocyUrl) localStorage.setItem('grocyUrl', data.grocyUrl);
-    // leeres Key-Feld = alten Key behalten (Key wird nie über die Webseite transportiert)
+    // leeres Key-Feld = alten Key behalten
     if (data.apiKey) localStorage.setItem('apiKey', data.apiKey);
     if (data.listId) localStorage.setItem('listId', data.listId);
     fetchList();
