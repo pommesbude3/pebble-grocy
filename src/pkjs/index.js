@@ -6,7 +6,9 @@
 var grocyUrl = '';
 var apiKey = '';
 var listId = '1';
-var currentItems = []; // gemappte Liste (Index -> grocy shopping_list-Eintrag)
+var currentItems = [];   // gemappte Liste (Index -> grocy shopping_list-Eintrag)
+var productNames = {};   // product_id -> Produktname (Cache in localStorage)
+var toggleInFlight = false;
 
 function loadSettings() {
   grocyUrl = (localStorage.getItem('grocyUrl') || '').replace(/\/+$/, '');
@@ -18,7 +20,8 @@ function sendStatus(msg) {
   Pebble.sendAppMessage({ 'STATUS': msg });
 }
 
-function apiRequest(method, path, body, onOk, onErr) {
+// quiet=true unterdrueckt Statusmeldungen (z. B. fuer Hintergrund-Requests)
+function apiRequest(method, path, body, onOk, onErr, quiet) {
   var xhr = new XMLHttpRequest();
   xhr.open(method, grocyUrl + path, true);
   xhr.setRequestHeader('GROCY-API-KEY', apiKey);
@@ -29,14 +32,35 @@ function apiRequest(method, path, body, onOk, onErr) {
     if (xhr.status >= 200 && xhr.status < 300) {
       if (onOk) onOk(xhr.responseText);
     } else {
-      if (xhr.status === 401 || xhr.status === 403) sendStatus('API-Key ungültig');
-      else sendStatus('HTTP ' + xhr.status);
+      if (!quiet) {
+        if (xhr.status === 401 || xhr.status === 403) sendStatus('API-Key ungueltig');
+        else sendStatus('HTTP ' + xhr.status);
+      }
       if (onErr) onErr(xhr.status);
     }
   };
-  xhr.onerror = function () { sendStatus('Netzwerkfehler'); if (onErr) onErr(-1); };
-  xhr.ontimeout = function () { sendStatus('Timeout'); if (onErr) onErr(-2); };
+  xhr.onerror = function () { if (!quiet) sendStatus('Netzwerkfehler'); if (onErr) onErr(-1); };
+  xhr.ontimeout = function () { if (!quiet) sendStatus('Timeout'); if (onErr) onErr(-2); };
   xhr.send(body !== null ? JSON.stringify(body) : null);
+}
+
+// Laedt die Produktliste einmalig und cached sie lokal,
+// damit Artikelnamen statt "Produkt #id" angezeigt werden.
+function loadProductNames(cb) {
+  var cached = localStorage.getItem('productNames');
+  if (cached) {
+    try { productNames = JSON.parse(cached); } catch (e) {}
+  }
+  apiRequest('GET', '/api/objects/products', null, function (text) {
+    try {
+      var prods = JSON.parse(text);
+      var map = {};
+      prods.forEach(function (p) { map[p.id] = p.name; });
+      productNames = map;
+      localStorage.setItem('productNames', JSON.stringify(map));
+    } catch (e) {}
+    cb();
+  }, function () { cb(); }, true); // Fehler hier nicht als Status anzeigen
 }
 
 function fetchList() {
@@ -46,43 +70,48 @@ function fetchList() {
     return;
   }
   sendStatus('Lade...');
-  apiRequest(
-    'GET',
-    '/api/objects/shopping_list?query[]=shopping_list_id==' + encodeURIComponent(listId),
-    null,
-    function (text) {
-      try {
-        var items = JSON.parse(text);
-        // offene Artikel zuerst
-        items.sort(function (a, b) { return (a.done ? 1 : 0) - (b.done ? 1 : 0); });
-        currentItems = items;
-        var names = [];
-        var dones = [];
-        items.forEach(function (it) {
-          var name = it.note || ('Produkt #' + it.product_id);
-          if (it.amount && Number(it.amount) !== 1) name += ' x' + it.amount;
-          names.push(name);
-          dones.push(it.done ? 1 : 0);
-        });
-        Pebble.sendAppMessage({ 'ITEMS': names.join('\n'), 'DONE': dones.join(',') });
-      } catch (e) {
-        sendStatus('Antwort nicht lesbar');
+  loadProductNames(function () {
+    apiRequest(
+      'GET',
+      '/api/objects/shopping_list?query[]=shopping_list_id==' + encodeURIComponent(listId),
+      null,
+      function (text) {
+        try {
+          var items = JSON.parse(text);
+          // offene Artikel zuerst
+          items.sort(function (a, b) { return (a.done ? 1 : 0) - (b.done ? 1 : 0); });
+          currentItems = items;
+          var names = [];
+          var dones = [];
+          items.forEach(function (it) {
+            var name = productNames[it.product_id] || it.note || ('Produkt #' + it.product_id);
+            if (it.amount && Number(it.amount) !== 1) name += ' x' + it.amount;
+            if (name.length > 31) name = name.substring(0, 31); // ITEM_LEN-1 in der Uhr
+            names.push(name);
+            dones.push(it.done ? 1 : 0);
+          });
+          Pebble.sendAppMessage({ 'ITEMS': names.join('\n'), 'DONE': dones.join(',') });
+        } catch (e) {
+          sendStatus('Antwort nicht lesbar');
+        }
       }
-    }
-  );
+    );
+  });
 }
 
 function toggleItem(index) {
   loadSettings();
+  if (toggleInFlight) return; // verhindert verlorene Staende bei schnellem Tippen
   var it = currentItems[index];
   if (!it) return;
+  toggleInFlight = true;
   var done = it.done ? 0 : 1;
   apiRequest(
     'POST',
     '/api/shopping_list/' + it.id,
     { done: done },
-    function () { fetchList(); },
-    function () { sendStatus('Fehler beim Abhaken'); }
+    function () { toggleInFlight = false; fetchList(); },
+    function () { toggleInFlight = false; sendStatus('Fehler beim Abhaken'); }
   );
 }
 

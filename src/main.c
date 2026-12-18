@@ -1,7 +1,10 @@
 #include <pebble.h>
+#include <string.h>
 
-#define MAX_ITEMS 64
-#define ITEM_LEN 48
+// Begrenzt, damit die ITEMS-Nachricht in den AppMessage-Puffer passt
+// (32 Zeilen x 32 Zeichen + DONE-Flags = ca. 1,1 KB < 4096 Bytes).
+#define MAX_ITEMS 32
+#define ITEM_LEN 32
 
 #define KEY_ACTION 0
 #define KEY_INDEX 1
@@ -15,6 +18,10 @@ static char s_items[MAX_ITEMS][ITEM_LEN];
 static bool s_done[MAX_ITEMS];
 static int s_item_count = 0;
 static char s_status[64] = "Lade ...";
+
+static void mark_dirty(void) {
+  if (s_menu_layer) layer_mark_dirty(menu_layer_get_layer(s_menu_layer));
+}
 
 static void send_action(const char *action, int index) {
   DictionaryIterator *iter;
@@ -73,22 +80,28 @@ static void parse_items(const char *items, const char *done) {
     d = strchr(d, ',');
     if (d) d++;
   }
-  layer_mark_dirty(menu_layer_get_layer(s_menu_layer));
+  while (i < MAX_ITEMS) { s_done[i] = false; i++; }
+  mark_dirty();
 }
 
 static void in_received(DictionaryIterator *iter, void *context) {
   Tuple *items = dict_find(iter, KEY_ITEMS);
   Tuple *done = dict_find(iter, KEY_DONE);
   Tuple *status = dict_find(iter, KEY_STATUS);
-  if (items && done) {
-    parse_items(items->value->cstring, done->value->cstring);
+  if (items) {
+    parse_items(items->value->cstring, done ? done->value->cstring : "");
   } else if (status) {
     snprintf(s_status, sizeof(s_status), "%s", status->value->cstring);
-    layer_mark_dirty(menu_layer_get_layer(s_menu_layer));
+    mark_dirty();
   }
 }
 
-static void in_dropped(AppMessageResult reason, void *context) {}
+static void in_dropped(AppMessageResult reason, void *context) {
+  // z. B. wenn die Nachricht trotz Begrenzung nicht in den Puffer passt
+  snprintf(s_status, sizeof(s_status), "Nachricht zu gross");
+  mark_dirty();
+}
+
 static void out_sent(DictionaryIterator *iter, void *context) {}
 static void out_failed(DictionaryIterator *iter, AppMessageResult reason, void *context) {}
 
@@ -122,7 +135,9 @@ int main(void) {
   app_message_register_inbox_dropped(in_dropped);
   app_message_register_outbox_sent(out_sent);
   app_message_register_outbox_failed(out_failed);
-  app_message_open(512, 512);
+  // Inbox-Puffer gross genug fuer die komplette Liste (4096 Bytes);
+  // bei Aplite ist der Puffer kleiner – dort ggf. MAX_ITEMS reduzieren.
+  app_message_open(4096, 512);
 
   request_refresh();
   app_event_loop();
