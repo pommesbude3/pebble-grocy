@@ -1,0 +1,23 @@
+{
+  "name": "pebble-grocy",
+  "author": "pommesbude3",
+  "version": "1.0.0",
+  "keywords": ["pebble-app", "grocy", "shopping-list", "einkaufsliste"],
+  "private": true,
+  "dependencies": {},
+  "pebble": {
+    "displayName": "Grocy Einkaufsliste",
+    "uuid": "3f8a1c2e-9b4d-4e7a-a1c5-2d6f8e0b9a4c",
+    "sdkVersion": "3",
+    "enableMultiJS": false,
+    "targetPlatforms": ["aplite", "basalt", "chalk", "diorite", "emery"],
+    "watchapp": {
+      "watchface": false
+    },
+    "messageKeys": ["ACTION", "INDEX", "ITEMS", "DONE", "STATUS"],
+    "capabilities": ["configurable"],
+    "resources": {
+      "media": []
+    }
+  }
+}

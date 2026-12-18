@@ -1,0 +1,11 @@
+# Build-Artefakte
+build/
+.build/
+*.pbw
+*.pbl
+node_modules/
+.DS_Store
+
+# Niemals echte API-Keys committen
+*.key
+secrets*

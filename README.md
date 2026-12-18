@@ -1,2 +1,60 @@
-# pebble-grocy
-Erstelle das Repository pebble-grocy im Account des Benutzers mit README, damit ich danach die App-Dateien committen kann.
+# pebble-grocy 🛒⌚
+
+Einkaufsliste auf deiner **Pebble (inkl. Pebble Time 2)** – direkt synchronisiert mit deiner **selbst gehosteten [grocy](https://github.com/grocy/grocy)-Instanz** über die REST-API.
+
+Im Gegensatz zu manchen anderen Pebble-Apps brauchst du **keine externe Webseite**, um deine Liste zu pflegen: Die Liste lebt komplett in deinem grocy. Auf der Uhr siehst du die Artikel und kannst sie **abhaken** (mit einem Tippen); Änderungen landen sofort in grocy.
+
+## Funktionen
+
+- 📋 Einkaufsliste aus grocy auf der Uhr anzeigen (offene Artikel zuerst)
+- ✅ Artikel per Select-Button abhaken / wieder öffnen → wird in grocy gespeichert
+- 🔄 Automatisches Neuladen nach jeder Änderung
+- ⚙️ grocy-URL, API-Key und Listen-ID bequem in den App-Einstellungen auf dem Telefon eingeben
+
+> Hinweis: Neue Artikel legst du am besten in grocy selbst an (Web-Oberfläche oder grocy-App) – die Uhr hat keine Tastatur. Die App lädt sie dann automatisch.
+
+## Voraussetzungen
+
+- Eigenes grocy (z. B. v3/v4, selbst gehostet oder lokal im Netzwerk)
+- Pebble SDK 3 zum Bauen (`pebble` CLI) oder ein bestehendes Build-Setup
+- Rebble-App auf dem Telefon zum Sideloaden
+
+## Einrichtung
+
+### 1. API-Key in grocy anlegen
+In grocy: **Profil → API-Schlüssel → Neuer API-Schlüssel**. Diesen Key brauchst du gleich.
+
+### 2. App bauen & installieren
+```bash
+git clone https://github.com/pommesbude3/pebble-grocy.git
+cd pebble-grocy
+pebble build        # erzeugt build/pebble-grocy.pbw
+```
+Das `.pbw` über die **Rebble-App** auf die Uhr laden (Sideload).
+
+### 3. App konfigurieren
+- GitHub Pages für dieses Repo aktivieren (Settings → Pages → Branch `main`, Ordner `/` oder `/docs` – die `config/index.html` muss unter `/config/` erreichbar sein).
+- In der Rebble-App die App-Einstellungen öffnen und eintragen:
+  - **grocy-URL** (z. B. `https://grocy.example.de`)
+  - **API-Key** (wird nur lokal auf dem Telefon gespeichert, nie in dieses Repo committed)
+  - **Listen-ID** (Standard: `1`)
+
+### 4. Loslegen
+App auf der Uhr öffnen – die Liste lädt automatisch. Tippen = abhaken.
+
+## Sicherheit
+
+- Der grocy-API-Key wird ausschließlich in `localStorage` auf dem Telefon gehalten und per `GROCY-API-KEY`-Header an **deinen** grocy-Server gesendet.
+- Die Konfigurationsseite (`config/index.html`) läuft als statische Seite; der Key wird nicht in der URL übertragen und landet nicht in diesem Repository.
+- `.gitignore` enthält Schutzregeln gegen versehentliches Committen von Keys.
+
+## Verwendete grocy-API-Endpunkte
+
+| Zweck | Endpunkt |
+|---|---|
+| Liste lesen | `GET /api/objects/shopping_list?query[]=shopping_list_id==<id>` |
+| Artikel abhaken | `POST /api/shopping_list/<id>` mit `{"done": 1}` |
+
+## Lizenz
+
+MIT
