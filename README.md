@@ -6,7 +6,7 @@ Im Gegensatz zu manchen anderen Pebble-Apps brauchst du **keine externe Webseite
 
 ## Funktionen
 
-- 📋 Einkaufsliste aus grocy auf der Uhr anzeigen (offene Artikel zuerst, Produktnamen statt IDs)
+- 📋 Einkaufsliste aus grocy auf der Uhr anzeigen (offene Artikel zuerst)
 - ✅ Artikel per Select-Button abhaken / wieder öffnen → wird in grocy gespeichert
 - 🔄 Automatisches Neuladen nach jeder Änderung
 - ⚙️ grocy-URL, API-Key und Listen-ID bequem in den App-Einstellungen auf dem Telefon eingeben
@@ -15,8 +15,8 @@ Im Gegensatz zu manchen anderen Pebble-Apps brauchst du **keine externe Webseite
 
 ## Voraussetzungen
 
-- Eigenes grocy (z. B. v3/v4, selbst gehostet oder lokal im Netzwerk) mit **HTTPS und gültigem Zertifikat** (z. B. Let's Encrypt hinter einem Reverse Proxy)
-- Pebble SDK zum Bauen (`pebble` CLI) oder ein bestehendes Build-Setup
+- Eigenes grocy (z. B. v3/v4, selbst gehostet oder lokal im Netzwerk)
+- Pebble SDK 4.x (`pebble` CLI, z. B. Version 4.44) – **wichtig:** Das Repo enthält eine `wscript`, die das SDK zwingend für den Build erwartet. Ohne diese Datei bricht `pebble build` mit *„This project is very outdated, and cannot be handled by this SDK."* ab.
 - Rebble-App auf dem Telefon zum Sideloaden
 
 ## Einrichtung
@@ -32,10 +32,12 @@ pebble build        # erzeugt build/pebble-grocy.pbw
 ```
 Das `.pbw` über die **Rebble-App** auf die Uhr laden (Sideload).
 
+> Falls `pebble build` mit „This project is very outdated" abbricht: Die `wscript` im Repo-Root fehlt oder wurde gelöscht – sie ist für SDK 4.x Pflicht. Ggf. `pebble sdk install latest` ausführen.
+
 ### 3. App konfigurieren
-- GitHub Pages für dieses Repo aktivieren (Settings → Pages → Branch `main`, Ordner **Root** – die `config/index.html` muss unter `/config/` erreichbar sein).
+- GitHub Pages für dieses Repo aktivieren (Settings → Pages → Branch `main`, Ordner **Root** – die `config/index.html` muss unter `/pebble-grocy/config/` erreichbar sein).
 - In der Rebble-App die App-Einstellungen öffnen und eintragen:
-  - **grocy-URL** (z. B. `https://grocy.example.de` – Root-URL, kein Subpfad)
+  - **grocy-URL** (z. B. `https://grocy.example.de` – muss mit gültigem Zertifikat erreichbar sein, Subpfade wie `/grocy/` werden nicht unterstützt)
   - **API-Key** (wird nur lokal auf dem Telefon gespeichert, nie in dieses Repo committed)
   - **Listen-ID** (Standard: `1`)
 
@@ -44,26 +46,17 @@ App auf der Uhr öffnen – die Liste lädt automatisch. Tippen = abhaken.
 
 ## Sicherheit
 
-- Der grocy-API-Key wird ausschließlich in `localStorage` auf dem Telefon gehalten und per `GROCY-API-KEY`-Header an **deinen** grocy-Server gesendet. Beim Speichern läuft er einmalig über die lokale `pebble://`-Weiterleitung zurück an die App – er landet weder in diesem Repository noch auf einem externen Server.
-- Die Konfigurationsseite (`config/index.html`) ist eine statische Seite; der Key wird nicht in deren URL geschrieben. (`grocyUrl`/`listId` stehen als Query-Parameter in der Seiten-URL, die lokal im Webview vorgeladen werden.)
+- Der grocy-API-Key wird ausschließlich in `localStorage` auf dem Telefon gehalten und per `GROCY-API-KEY`-Header an **deinen** grocy-Server gesendet.
+- Die Konfigurationsseite (`config/index.html`) läuft als statische Seite; der Key wird nicht in der URL übertragen und landet nicht in diesem Repository.
 - `.gitignore` enthält Schutzregeln gegen versehentliches Committen von Keys.
 
 ## Verwendete grocy-API-Endpunkte
 
 | Zweck | Endpunkt |
 |---|---|
+| Produktnamen (einmalig, gecacht) | `GET /api/objects/products` |
 | Liste lesen | `GET /api/objects/shopping_list?query[]=shopping_list_id=<id>` |
-| Produktnamen | `GET /api/objects/products` (Cache: 1 h) |
 | Artikel abhaken | `POST /api/shopping_list/<id>` mit `{"done": 1}` |
-
-## Bekannte Einschränkungen / Troubleshooting
-
-- **HTTPS mit gültigem Zertifikat nötig** – PebbleKit JS akzeptiert keine selbst-signierten Zertifikate.
-- **Kein Subpfad**: grocy muss unter der Root-URL erreichbar sein (`https://host/...`, nicht `https://host/grocy/...`).
-- **GitHub Pages mit Ordner „Root"** aktivieren, sonst stimmt die in `index.js` hartkodierte Config-URL nicht.
-- **`pebble build` schlägt mit emery (Time 2) fehl?** → `sdkVersion` in `package.json` anheben, falls das verwendete SDK emery noch nicht unterstützt.
-- **Aplite (erste Pebble-Generation)**: kleinerer AppMessage-Puffer → nur 4 Artikel à 20 Zeichen sichtbar (per `#ifdef` in `src/main.c` berücksichtigt).
-- **Artikel von der Uhr aus hinzufügen** ist nicht umgesetzt (keine Tastatur auf der Uhr).
 
 ## Lizenz
 
