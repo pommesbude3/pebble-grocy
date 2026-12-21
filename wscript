@@ -1,6 +1,6 @@
-# Build-Skript für pebble-tool (SDK 3/4, waf).
-# 'pebble build' erwartet diese Datei im Projekt-Root – ohne sie
-# bricht der Build mit "This project is very outdated..." ab.
+# Build-Skript für die pebble CLI (SDK 4.x, waf 2.1.x).
+# 'pebble build' erwartet diese Datei im Projekt-Root – ohne sie bricht der
+# Build mit "This project is very outdated..." ab.
 
 def options(opt):
     opt.load('pebble_sdk')
@@ -10,65 +10,77 @@ def configure(ctx):
     ctx.load('pebble_sdk')
 
 
-def _patch_memory_report(ctx):
-    """Workaround für einen Bug im Pebble SDK 4.x (waf 2.1.x):
+def _normalize_platform_env(env):
+    """SDK-4.44-Bug (emery / Pebble Time 2) umgehen:
 
-    Das waf-Extra `report_memory_usage` liest in generate_memory_usage_report()
-    `task_gen.env.PLATFORM["MAX_RESOURCES_SIZE"]`. Im SDK 4.44 ist env.PLATFORM
-    an dieser Stelle eine *Liste* statt eines Dicts, daher bricht der Build mit
-    "TypeError: list indices must be integers or slices, not str" ab – auch bei
-    nur einer targetPlatform.
+    Dort ist env.PLATFORM teilweise eine *Liste* statt eines Dicts. Das
+    waf-Extra `report_memory_usage` liest jedoch
+    `env.PLATFORM["MAX_RESOURCES_SIZE"]` und bricht dann mit
+    "TypeError: list indices must be integers or slices, not str" ab.
 
-    Wir ersetzen die Report-Funktion durch eine sichere Variante, die eine
-    Listen-Form von PLATFORM normalisiert (bzw. den Report im Zweifel
-    überspringt). Der Memory-Report ist rein kosmetisch; der eigentliche
-    Build (Kompilieren + .pbw) ist davon nicht betroffen.
+    Wir normalisieren PLATFORM auf das zur Plattform passende Dict.
     """
     try:
-        from waflib.extras import report_memory_usage as rmu
-        from waflib.TaskGen import task_gen
+        platform = env.PLATFORM
+    except Exception:
+        return
+    if not isinstance(platform, (list, tuple)):
+        return
+    try:
+        name = env.PLATFORM_NAME
+    except Exception:
+        name = None
+    chosen = None
+    for p in platform:
+        if isinstance(p, dict):
+            if chosen is None:
+                chosen = p
+            if name is not None and p.get('NAME') == name:
+                chosen = p
+                break
+    env.PLATFORM = chosen if chosen is not None else {}
 
-        original = rmu.generate_memory_usage_report
 
-        def safe_report(task_gen_obj):
+def _patch_memory_report():
+    """Die Feature-Funktion `memory_usage` robust gegen den SDK-Bug machen.
+
+    In waf 2.1.x löst task_gen.post() die Methoden per getattr(self, name)
+    auf – die Einträge in TaskGen.feats/meths sind nur Namen (Strings).
+    Wir ersetzen daher die Funktion direkt an der task_gen-Klasse.
+    """
+    try:
+        from waflib.TaskGen import task_gen as task_gen_cls
+
+        original = task_gen_cls.__dict__.get('generate_memory_usage_report')
+        if original is None:
+            from waflib.extras import report_memory_usage as rmu
+            original = rmu.generate_memory_usage_report
+
+        def safe_generate_memory_usage_report(task_gen):
+            _normalize_platform_env(task_gen.env)
             try:
-                platform = task_gen_obj.env.PLATFORM
-                if isinstance(platform, (list, tuple)):
-                    task_gen_obj.env.PLATFORM = platform[0] if platform else {}
+                return original(task_gen)
             except Exception:
-                pass
-            try:
-                return original(task_gen_obj)
-            except Exception:
+                # Der Memory-Report ist rein kosmetisch – nie den Build brechen.
                 return None
 
-        rmu.generate_memory_usage_report = safe_report
-
-        # Bereits registrierte Feature-Funktionen ersetzen (waf 2.x: task_gen.feats)
-        feats = getattr(task_gen, 'feats', None)
-        if isinstance(feats, dict):
-            for key, funcs in list(feats.items()):
-                feats[key] = [
-                    safe_report if getattr(f, '__name__', '') == 'generate_memory_usage_report' else f
-                    for f in funcs
-                ]
-
-        # Bereits erzeugte Task-Generatoren (z. B. message_keys) nachpatchen
-        for group in getattr(ctx, 'groups', []):
-            for tg in group:
-                meths = getattr(tg, 'meths', None)
-                if meths:
-                    tg.meths = [
-                        safe_report if getattr(f, '__name__', '') == 'generate_memory_usage_report' else f
-                        for f in meths
-                    ]
+        task_gen_cls.generate_memory_usage_report = safe_generate_memory_usage_report
     except Exception:
-        # Der Workaround darf den Build niemals selbst brechen
         pass
 
 
 def build(ctx):
     ctx.load('pebble_sdk')
-    _patch_memory_report(ctx)
+
+    # 1) Alle Plattform-Environments normalisieren (PLATFORM: Liste -> Dict)
+    try:
+        for env in getattr(ctx, 'all_envs', {}).values():
+            _normalize_platform_env(env)
+    except Exception:
+        pass
+
+    # 2) Feature-Funktion `memory_usage` gegen den SDK-Bug absichern
+    _patch_memory_report()
+
     ctx.pbl_program(source=ctx.path.ant_glob('src/**/*.c'),
                     target='pebble-app.elf')
