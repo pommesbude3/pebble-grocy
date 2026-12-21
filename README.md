@@ -28,13 +28,17 @@ In grocy: **Profil → API-Schlüssel → Neuer API-Schlüssel**. Diesen Key bra
 ```bash
 git clone https://github.com/pommesbude3/pebble-grocy.git
 cd pebble-grocy
+git pull            # wichtig: enthält u. a. den wscript-Workaround (s. u.)
 pebble build        # erzeugt build/pebble-grocy.pbw
 ```
 Das `.pbw` über die **Rebble-App** auf die Uhr laden (Sideload).
 
-> **Bekannte Build-Fehler & Lösungen:**
-> - *„This project is very outdated…"* → Die `wscript` im Repo-Root fehlt – sie ist für SDK 4.x Pflicht. Ggf. `pebble sdk install latest` ausführen.
-> - *`TypeError: list indices must be integers or slices, not str` in `report_memory_usage.py`* → Tritt auf, wenn `targetPlatforms` **mehrere** Plattformen enthält (SDK-Bug: `env.PLATFORM` ist dann eine Liste). Lösung: nur die Zielplattform eintragen, z. B. `["emery"]` für die Pebble Time 2 (in diesem Repo bereits gesetzt). Für andere Uhren entsprechend `["aplite"]`, `["basalt"]`, `["chalk"]` oder `["diorite"]` eintragen und einzeln bauen.
+#### Bekannte Build-Fehler im SDK 4.x (alles bereits im Repo gefixt)
+
+- *„This project is very outdated"*: Die `wscript` im Repo-Root fehlt – sie ist für SDK 4.x Pflicht. Ggf. `pebble sdk install latest` ausführen.
+- *`TypeError: list indices must be integers or slices, not str`* in `waflib/extras/report_memory_usage.py`: Bug im SDK 4.x (waf 2.1.x) – dort ist `env.PLATFORM` eine Liste statt eines Dicts, wenn der (rein kosmetische) Memory-Report erzeugt wird. Die `wscript` in diesem Repo patcht die Report-Funktion entsprechend; nach `git pull` sollte der Build durchlaufen.
+- *„Found Pebble SDK for emery"* und nur eine Plattform: gewollt – `targetPlatforms` ist auf `["emery"]` (Pebble Time 2) begrenzt.
+- Warnung *„enableMultiJS is not enabled... message_keys.json will not be included"*: harmlos, solange kein `pebble-js-app.js` verwendet wird.
 
 ### 3. App konfigurieren
 - GitHub Pages für dieses Repo aktivieren (Settings → Pages → Branch `main`, Ordner **Root** – die `config/index.html` muss unter `/pebble-grocy/config/` erreichbar sein).
