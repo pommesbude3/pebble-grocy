@@ -32,7 +32,9 @@ pebble build        # erzeugt build/pebble-grocy.pbw
 ```
 Das `.pbw` über die **Rebble-App** auf die Uhr laden (Sideload).
 
-> Falls `pebble build` mit „This project is very outdated" abbricht: Die `wscript` im Repo-Root fehlt oder wurde gelöscht – sie ist für SDK 4.x Pflicht. Ggf. `pebble sdk install latest` ausführen.
+> **Bekannte Build-Fehler & Lösungen:**
+> - *„This project is very outdated…"* → Die `wscript` im Repo-Root fehlt – sie ist für SDK 4.x Pflicht. Ggf. `pebble sdk install latest` ausführen.
+> - *`TypeError: list indices must be integers or slices, not str` in `report_memory_usage.py`* → Tritt auf, wenn `targetPlatforms` **mehrere** Plattformen enthält (SDK-Bug: `env.PLATFORM` ist dann eine Liste). Lösung: nur die Zielplattform eintragen, z. B. `["emery"]` für die Pebble Time 2 (in diesem Repo bereits gesetzt). Für andere Uhren entsprechend `["aplite"]`, `["basalt"]`, `["chalk"]` oder `["diorite"]` eintragen und einzeln bauen.
 
 ### 3. App konfigurieren
 - GitHub Pages für dieses Repo aktivieren (Settings → Pages → Branch `main`, Ordner **Root** – die `config/index.html` muss unter `/pebble-grocy/config/` erreichbar sein).
